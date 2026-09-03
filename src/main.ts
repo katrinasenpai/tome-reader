@@ -1374,6 +1374,9 @@ class TomeView extends FileView {
 		let startT = 0;
 		let moved = true;
 		let lastTurnT = 0;
+		// доехал ли до нас законченный pointerup — от этого зависит, нужен ли
+		// запасной путь через click (см. ниже)
+		let pointerSeen = false;
 		const down = (x: number, y: number) => {
 			startX = x;
 			startY = y;
@@ -1383,8 +1386,7 @@ class TomeView extends FileView {
 		const move = (x: number, y: number) => {
 			if (Math.abs(x - startX) > 10 || Math.abs(y - startY) > 10) moved = true;
 		};
-		const up = (x: number) => {
-			if (moved || Date.now() - startT > 350) return;
+		const turnAt = (x: number) => {
 			// страховка от задвоенных событий: один тап — одно перелистывание
 			if (Date.now() - lastTurnT < 250) return;
 			try {
@@ -1393,10 +1395,21 @@ class TomeView extends FileView {
 				if (this.selectionBar?.isShown()) return; // открыта панель выделения
 				const mgr = this.rd()?.manager;
 				const containerEl: HTMLElement | undefined = mgr?.container;
-				const w = containerEl?.offsetWidth ?? 0;
+				if (!containerEl) return;
+				const contRect = containerEl.getBoundingClientRect();
+				const w = contRect.width || containerEl.offsetWidth;
 				if (!w) return;
-				// координата внутри видимой страницы: iframe шире контейнера
-				const visX = x - (containerEl?.scrollLeft ?? 0);
+				// координата тапа внутри ВИДИМОЙ страницы. Событие приходит из
+				// iframe с книгой, а листаем мы контейнер в основном документе,
+				// поэтому складывать clientX со scrollLeft нельзя: WebKit на iOS
+				// раскладывает iframe иначе, и координата уезжает в середину, где
+				// зоны перелистывания нет. Считаем по реальной геометрии — она
+				// одинакова на всех платформах независимо от способа прокрутки
+				const frameEl = win.frameElement as HTMLElement | null;
+				const frameRect = frameEl?.getBoundingClientRect();
+				const visX = frameRect
+					? frameRect.left + x - contRect.left
+					: x - (containerEl.scrollLeft ?? 0);
 				const band = Platform.isMobile ? 0.26 : 0.2;
 				if (visX < w * band) {
 					lastTurnT = Date.now();
@@ -1409,6 +1422,10 @@ class TomeView extends FileView {
 				/* noop */
 			}
 		};
+		const up = (x: number) => {
+			if (moved || Date.now() - startT > 350) return;
+			turnAt(x);
+		};
 		// pointer-события едины для пальца/пера/мыши — в отличие от связки
 		// touch+mouse, где браузер досылает «синтетические» события мыши
 		// после тапа и одно касание листало страницу дважды
@@ -1419,6 +1436,7 @@ class TomeView extends FileView {
 					moved = true; // второй палец = жест, не тап
 					return;
 				}
+				pointerSeen = false;
 				down(e.clientX, e.clientY);
 			},
 			{ passive: true }
@@ -1433,7 +1451,30 @@ class TomeView extends FileView {
 		doc.addEventListener(
 			"pointerup",
 			(e: PointerEvent) => {
-				if (e.isPrimary) up(e.clientX);
+				if (!e.isPrimary) return;
+				pointerSeen = true;
+				up(e.clientX);
+			},
+			{ passive: true }
+		);
+		// WebKit отменяет касание, как только решит, что началась прокрутка;
+		// такой жест перелистыванием не считаем
+		doc.addEventListener(
+			"pointercancel",
+			() => {
+				moved = true;
+			},
+			{ passive: true }
+		);
+		// запасной путь для iOS: если законченного pointerup до нас не доехало
+		// (система забрала касание себе), тап всё равно приходит обычным click.
+		// На Android и десктопе pointerup приходит всегда, поэтому сюда не
+		// попадаем и поведение не меняется
+		doc.addEventListener(
+			"click",
+			(e: MouseEvent) => {
+				if (!Platform.isMobile || pointerSeen) return;
+				turnAt(e.clientX);
 			},
 			{ passive: true }
 		);
@@ -2010,7 +2051,13 @@ class TomeView extends FileView {
 			"line-height": String(s.lineHeight),
 			"padding-left": "1em",
 			"padding-right": "1em",
+			// без этого WebKit держит касание «на всякий случай», ожидая жест
+			// прокрутки, и короткий тап до обработчика может не доехать
+			"touch-action": "manipulation",
 		};
+		// iOS доставляет делегированный click только «интерактивным» элементам;
+		// на мобильных курсора всё равно не видно, так что цена нулевая
+		if (Platform.isMobile) body.cursor = "pointer";
 		if (s.fontFamily.trim()) body["font-family"] = s.fontFamily.trim();
 		this.rendition.themes.default({
 			body,
