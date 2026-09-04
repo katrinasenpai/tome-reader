@@ -425,6 +425,19 @@
 	font-size: 15px;
 }
 
+/* длинная цитата не должна выталкивать кнопки за пределы экрана */
+.is-mobile .tome-selection-bar {
+	max-height: 62vh;
+	overflow-y: auto;
+}
+
+/* на телефоне снизу висит панель навигации Obsidian — она перекрывала нижний
+   ряд кнопок панели выделения вместе с «закрыть»; поднимаем над ней */
+.is-phone .tome-selection-bar {
+	bottom: calc(14px + var(--safe-area-inset-bottom, 0px) + 52px);
+	max-height: 52vh;
+}
+
 /* ── тема Серый Туман: лёгкая виньетка по краям ── */
 .tome-view[data-tome-theme="gray-fog"] .tome-reader-wrap::after {
 	content: "";

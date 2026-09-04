@@ -1473,7 +1473,7 @@ class TomeView extends FileView {
 		doc.addEventListener(
 			"click",
 			(e: MouseEvent) => {
-				if (!Platform.isMobile || pointerSeen) return;
+				if (!Platform.isIosApp || pointerSeen) return;
 				turnAt(e.clientX);
 			},
 			{ passive: true }
@@ -2054,10 +2054,13 @@ class TomeView extends FileView {
 			// без этого WebKit держит касание «на всякий случай», ожидая жест
 			// прокрутки, и короткий тап до обработчика может не доехать
 			"touch-action": "manipulation",
+			// иначе Android рисует подсветку тапа на всю страницу: голубой
+			// прямоугольник во весь экран при каждом перелистывании
+			"-webkit-tap-highlight-color": "transparent",
 		};
-		// iOS доставляет делегированный click только «интерактивным» элементам;
-		// на мобильных курсора всё равно не видно, так что цена нулевая
-		if (Platform.isMobile) body.cursor = "pointer";
+		// iOS доставляет делегированный click только «интерактивным» элементам.
+		// Строго для iOS: на Android это включает подсветку тапа и ничего не даёт
+		if (Platform.isIosApp) body.cursor = "pointer";
 		if (s.fontFamily.trim()) body["font-family"] = s.fontFamily.trim();
 		this.rendition.themes.default({
 			body,
